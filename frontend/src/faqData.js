@@ -106,7 +106,7 @@ export const FAQ_GROUPS = [
     items: [
       {
         q: 'What do you store?',
-        a: 'Page addresses and keywords you check (results are cached for up to 24 hours) and your IP address for up to 48 hours to count free scans. There are no accounts, no tracking cookies and no ads. The Privacy Policy lists every service that handles data for us.',
+        a: 'Page addresses and keywords you check (results are cached for up to 24 hours), your IP address for up to 48 hours to count free scans, and a log of searches without IP addresses so we can see how the tool is used. There are no accounts, no tracking cookies and no ads. The Privacy Policy lists every service that handles data for us.',
       },
       {
         q: 'Is my API key stored?',

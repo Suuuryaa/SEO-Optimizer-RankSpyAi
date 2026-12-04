@@ -115,6 +115,10 @@ app = FastAPI(
     redoc_url=None if _is_prod else "/redoc",
     openapi_url=None if _is_prod else "/openapi.json",
 )
+# Search log: keep the days logged before full history was kept (one-off, background)
+import threading as _threading
+_threading.Thread(target=search_log.keep_existing_days, daemon=True).start()
+
 if os.getenv("IMAGE_TEXT_ENABLED", "").lower() in ("1", "true", "on"):
     _warm_ocr()   # load RapidOCR in the background so the first scan isn't slow
 
@@ -709,7 +713,7 @@ def _log_search(req: AnalyzeRequest, request: Request, *, cached: bool, js: bool
 
 @app.get("/admin/search-log/days")
 def admin_search_log_days(key: Optional[str] = None, x_admin_key: Optional[str] = Header(None)):
-    """Which NZ days still have a search log (kept 3 days after the day ends)."""
+    """Every NZ day that has a search log (the full history is kept)."""
     if not _admin_ok(key or x_admin_key):
         raise HTTPException(status_code=403, detail="Forbidden")
     return {"days": search_log.available_days()}
@@ -718,15 +722,15 @@ def admin_search_log_days(key: Optional[str] = None, x_admin_key: Optional[str] 
 @app.get("/admin/search-log")
 def admin_search_log(date: Optional[str] = None, key: Optional[str] = None,
                      x_admin_key: Optional[str] = Header(None)):
-    """Download one NZ day's searches as an Excel file. date=YYYY-MM-DD, default today."""
+    """Download searches as an Excel file. date=YYYY-MM-DD (default today), or date=all for every search ever."""
     if not _admin_ok(key or x_admin_key):
         raise HTTPException(status_code=403, detail="Forbidden")
     import re
     from fastapi.responses import Response
     day = date or search_log.today_nz()
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
-        raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD")
-    rows = search_log.get_day(day)
+    if day != "all" and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+        raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD or all")
+    rows = search_log.get_all() if day == "all" else search_log.get_day(day)
     return Response(
         content=search_log.to_xlsx(rows, day),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

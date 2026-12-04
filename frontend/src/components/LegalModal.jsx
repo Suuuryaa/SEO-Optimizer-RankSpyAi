@@ -32,10 +32,11 @@ We may change these terms at any time. Continued use of the Service means you ac
 For questions, contact us through the website.
   `,
   'Privacy Policy': `
-**Effective date:** 8 November 2026
+**Effective date:** 4 December 2026
 
 ## What We Collect
 - **URLs and keywords you submit** for analysis. Results may be cached for up to 24 hours to speed up repeat checks.
+- **A log of searches**: the page address, keyword, your country, browser type and the time. It never includes your IP address, and we use it only to understand how the tool is used.
 - **Your IP address** (for IPv6, the network part of it), kept for up to 48 hours to count daily free scans and prevent abuse.
 - **Messages you send** through the contact form, including your email address if you give it.
 
@@ -58,7 +59,7 @@ These providers handle data on our behalf and may process it outside New Zealand
 The rank tracker is paused. Keywords tracked before then are kept until you ask us to remove them.
 
 ## Data Retention
-Cached results expire within 24 hours. Usage counters expire within 48 hours. Contact messages are kept only as long as needed to reply.
+Cached results expire within 24 hours. Usage counters expire within 48 hours. The search log (no IP addresses) is kept to see how the tool is used; ask us and we will remove your searches. Contact messages are kept only as long as needed to reply.
 
 ## Your Rights
 Under the New Zealand Privacy Act 2020 you can ask to see or correct personal information we hold about you, or ask us to delete it, by contacting us through the website.

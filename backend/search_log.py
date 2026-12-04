@@ -1,9 +1,9 @@
-"""Private daily log of searches, for the site owner only.
+"""Private log of searches, for the site owner only.
 
-One Redis list per New Zealand day (searchlog:YYYY-MM-DD). Each list deletes
-itself 4 days after its first entry, so a day stays downloadable for 3 days
-after it ends and nothing is kept longer. No IP address is stored.
-Logging never raises: a Redis problem must not break a visitor's scan.
+One Redis list per New Zealand day (searchlog:YYYY-MM-DD), kept with no expiry
+so the full history stays downloadable, plus a set of the days that have a log
+(searchlog:days). Rows hold no IP address. Logging never raises: a Redis
+problem must not break a visitor's scan.
 """
 import io
 import json
@@ -18,9 +18,9 @@ from config import UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN
 logger = logging.getLogger(__name__)
 
 NZ = ZoneInfo("Pacific/Auckland")
-KEEP_SECONDS = 4 * 24 * 3600
 MAX_PER_DAY = 20000
 _PREFIX = "searchlog:"
+_DAYS = "searchlog:days"
 _BOT_WORDS = ("bot", "crawl", "spider", "slurp", "headless", "python-requests",
               "curl", "wget", "httpx", "go-http", "scrapy", "phantom", "selenium", "playwright")
 COLUMNS = ["time_nz", "website", "keyword", "visitor_country", "site_country",
@@ -84,10 +84,11 @@ def build_row(url: str, keyword: str, headers, *, cached: bool, fresh=False,
 
 def record(row: dict) -> None:
     try:
-        key = _day_key(row["time_nz"][:10])
+        day = row["time_nz"][:10]
+        key = _day_key(day)
         n = _cmd("RPUSH", key, json.dumps(row))
         if n == 1:
-            _cmd("EXPIRE", key, KEEP_SECONDS)
+            _cmd("SADD", _DAYS, day)
         elif n and n > MAX_PER_DAY:
             _cmd("LTRIM", key, -MAX_PER_DAY, -1)
     except Exception as exc:
@@ -105,16 +106,48 @@ def get_day(day: str) -> list:
     return rows
 
 
+def _all_days() -> list:
+    return sorted({str(d) for d in (_cmd("SMEMBERS", _DAYS) or [])}, reverse=True)
+
+
 def available_days() -> list:
-    """Days that still have a log, newest first (checks the last 5 NZ days)."""
-    now = datetime.now(NZ)
+    """Every day that has a log, newest first."""
     days = []
-    for i in range(5):
-        d = (now - timedelta(days=i)).strftime("%Y-%m-%d")
+    for d in _all_days():
         n = _cmd("LLEN", _day_key(d)) or 0
         if n:
             days.append({"date": d, "searches": n})
     return days
+
+
+def get_all() -> list:
+    """Every logged search, newest first."""
+    rows = []
+    for d in _all_days():
+        rows.extend(get_day(d))
+    rows.sort(key=lambda r: str(r.get("time_nz", "")), reverse=True)
+    return rows
+
+
+def keep_existing_days() -> int:
+    """One-off at startup: days logged before history was kept still carry a
+    delete timer. Remove it and add them to the day list. Returns days kept."""
+    kept, cursor = 0, "0"
+    try:
+        while True:
+            res = _cmd("SCAN", cursor, "MATCH", _PREFIX + "????-??-??", "COUNT", 200)
+            if not res:
+                break
+            cursor, keys = str(res[0]), res[1] or []
+            for k in keys:
+                _cmd("PERSIST", k)
+                _cmd("SADD", _DAYS, k[len(_PREFIX):])
+                kept += 1
+            if cursor == "0":
+                break
+    except Exception as exc:
+        logger.warning(f"search_log.keep_existing_days failed: {exc}")
+    return kept
 
 
 def to_xlsx(rows: list, day: str) -> bytes:
@@ -123,7 +156,7 @@ def to_xlsx(rows: list, day: str) -> bytes:
 
     wb = Workbook()
     ws = wb.active
-    ws.title = day
+    ws.title = "All searches" if day == "all" else day
     ws.append(COLUMNS)
     for c in ws[1]:
         c.font = Font(bold=True)
